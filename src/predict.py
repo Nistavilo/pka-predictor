@@ -4,18 +4,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from .features import extract_feature_matrix
 from .model import PkaModel
 
+logger = logging.getLogger(__name__)
+
 
 def predict_smiles(model_path: str | Path, smiles_values: list[str]) -> list[float]:
     model = PkaModel.load(model_path)
-    x, _ = extract_feature_matrix(smiles_values)
-    return model.predict(x).tolist()
+    extracted = extract_feature_matrix(smiles_values)
+    for row_index, error in enumerate(extracted.errors):
+        if error is not None:
+            raise ValueError(f"Invalid SMILES at input index {row_index}: {error}")
+    return model.predict(extracted.matrix).tolist()
 
 
 def predict_csv(
@@ -29,24 +36,23 @@ def predict_csv(
     if smiles_column not in frame.columns:
         raise ValueError(f"Missing required CSV column: {smiles_column}")
 
-    predictions = []
-    invalid_rows = []
-    model = PkaModel.load(model_path)
-    for index, smiles in frame[smiles_column].items():
-        try:
-            x, _ = extract_feature_matrix([smiles])
-            predictions.append(float(model.predict(x)[0]))
-        except ValueError:
-            predictions.append(float("nan"))
-            invalid_rows.append(index)
+    extracted = extract_feature_matrix(frame[smiles_column].tolist())
+    valid_rows = np.flatnonzero(extracted.valid_mask)
+    predictions = np.full(len(frame), np.nan, dtype=np.float64)
+    if valid_rows.size:
+        model = PkaModel.load(model_path)
+        predictions[valid_rows] = model.predict(extracted.matrix[valid_rows])
+
+    for row_index, error in zip(frame.index, extracted.errors):
+        if error is not None:
+            logger.warning("Skipping prediction row %s: %s", row_index, error)
 
     frame["predicted_pka"] = predictions
     if output_path:
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         frame.to_csv(output_path, index=False)
-    if invalid_rows:
-        print(f"Skipped {len(invalid_rows)} invalid SMILES row(s)")
+        logger.info("Predictions saved to %s", output_path)
     return frame
 
 
@@ -58,11 +64,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--smiles-column", default="smiles")
     parser.add_argument("--output", help="Optional output CSV file")
     parser.add_argument("--json", action="store_true", help="Print JSON")
+    parser.add_argument("--verbose", action="store_true", help="Enable verbose logging")
     return parser
 
 
 def main() -> None:
     args = build_parser().parse_args()
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(levelname)s: %(message)s",
+    )
     if args.input:
         frame = predict_csv(
             args.model,
@@ -70,11 +81,19 @@ def main() -> None:
             smiles_column=args.smiles_column,
             output_path=args.output,
         )
-        print(frame.to_csv(index=False) if not args.output else f"Predictions saved to {args.output}")
+        if not args.output:
+            print(frame.to_csv(index=False), end="")
     elif args.smiles:
         predictions = predict_smiles(args.model, args.smiles)
         if args.json:
-            print(json.dumps([{"smiles": smiles, "pka": pka} for smiles, pka in zip(args.smiles, predictions)]))
+            print(
+                json.dumps(
+                    [
+                        {"smiles": smiles, "pka": pka}
+                        for smiles, pka in zip(args.smiles, predictions)
+                    ]
+                )
+            )
         else:
             for smiles, pka in zip(args.smiles, predictions):
                 print(f"{smiles}\t{pka:.4f}")
