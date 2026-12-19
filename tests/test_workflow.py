@@ -3,14 +3,16 @@ import hashlib
 import joblib
 import pandas as pd
 
-from src.predict import predict_csv
-from src.train import train
+from pka_predictor.predict import predict_csv
+from pka_predictor.train import train
 
 
 def test_train_and_predict_csv(tmp_path, caplog, monkeypatch):
-    import src.train as train_module
-    from src.features import extract_feature_matrix as original_extract_feature_matrix
-    from src.model import PkaModel
+    import pka_predictor.train as train_module
+    from pka_predictor.features import (
+        extract_feature_matrix as original_extract_feature_matrix,
+    )
+    from pka_predictor.model import PkaModel
 
     data = tmp_path / "train.csv"
     pd.DataFrame(

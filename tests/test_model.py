@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from src.features import descriptor_names
-from src.model import PkaModel
+from pka_predictor.features import descriptor_names
+from pka_predictor.model import PkaModel
 
 
 def test_model_fit_predict_and_save(tmp_path):
@@ -45,7 +45,7 @@ def test_fit_drops_constant_and_all_nan_columns():
 
 
 def test_load_warns_when_dependency_versions_differ(tmp_path, monkeypatch):
-    import src.model as model_module
+    import pka_predictor.model as model_module
 
     model = PkaModel(n_estimators=10)
     names = descriptor_names()

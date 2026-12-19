@@ -1,6 +1,6 @@
 import pytest
 
-from src.features import (
+from pka_predictor.features import (
     _DESCRIPTOR_CLIP_LIMIT,
     extract_feature_matrix,
     extract_features,

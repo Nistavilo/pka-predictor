@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
+from .config import DEFAULT_TRAINING_CONFIG
 from .features import descriptor_names, extract_feature_matrix
 from .model import PkaModel
 
@@ -23,19 +24,25 @@ def train(
     smiles_column: str = "smiles",
     target_column: str = "pka",
     model_path: str | Path = "models/pka_model.joblib",
-    test_size: float = 0.2,
-    random_state: int = 42,
+    test_size: float = DEFAULT_TRAINING_CONFIG.test_size,
+    random_state: int = DEFAULT_TRAINING_CONFIG.random_state,
 ) -> dict[str, float]:
     data_path = Path(data_path)
     if not data_path.is_file():
         raise FileNotFoundError(f"Training data not found: {data_path}")
 
     frame = pd.read_csv(data_path)
-    missing = [column for column in (smiles_column, target_column) if column not in frame.columns]
+    missing = [
+        column
+        for column in (smiles_column, target_column)
+        if column not in frame.columns
+    ]
     if missing:
         raise ValueError(f"Missing required CSV columns: {', '.join(missing)}")
     frame = frame[[smiles_column, target_column]]
-    targets = pd.to_numeric(frame[target_column], errors="coerce").to_numpy(dtype=np.float64)
+    targets = pd.to_numeric(frame[target_column], errors="coerce").to_numpy(
+        dtype=np.float64
+    )
     valid_targets = np.isfinite(targets)
     for row_index in np.flatnonzero(~valid_targets):
         logger.warning(
@@ -46,7 +53,7 @@ def train(
     eligible = frame.loc[valid_targets]
     eligible_targets = targets[valid_targets]
     extracted = extract_feature_matrix(eligible[smiles_column].tolist())
-    for row_index, error in zip(eligible.index, extracted.errors):
+    for row_index, error in zip(eligible.index, extracted.errors, strict=True):
         if error is not None:
             logger.warning("Skipping training row %s: %s", row_index, error)
 
@@ -54,7 +61,9 @@ def train(
     x = extracted.matrix[valid]
     y = eligible_targets[valid]
     if len(y) < 2:
-        raise ValueError("At least two rows with valid SMILES and finite pKa values are required")
+        raise ValueError(
+            "At least two rows with valid SMILES and finite pKa values are required"
+        )
 
     model = PkaModel(random_state=random_state)
     model.descriptor_names = descriptor_names()
@@ -91,8 +100,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--smiles-column", default="smiles")
     parser.add_argument("--target-column", default="pka")
     parser.add_argument("--model", default="models/pka_model.joblib")
-    parser.add_argument("--test-size", type=float, default=0.2)
-    parser.add_argument("--random-state", type=int, default=42)
+    parser.add_argument(
+        "--test-size", type=float, default=DEFAULT_TRAINING_CONFIG.test_size
+    )
+    parser.add_argument(
+        "--random-state", type=int, default=DEFAULT_TRAINING_CONFIG.random_state
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging")
     return parser
 

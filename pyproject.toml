@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pka-predictor"
+version = "0.2.0"
+description = "Train and run molecular pKa regression models from SMILES"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = [
+  "joblib>=1.3,<2",
+  "numpy>=1.24,<3",
+  "pandas>=2.0,<4",
+  "rdkit>=2023.9,<2027",
+  "scikit-learn>=1.3,<2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "mypy>=1.10,<2",
+  "pre-commit>=3,<5",
+  "pytest>=7,<9",
+  "pytest-cov>=4,<7",
+  "ruff>=0.5,<1",
+]
+
+[project.scripts]
+pka-train = "pka_predictor.train:main"
+pka-predict = "pka_predictor.predict:main"
+
+[tool.setuptools.packages.find]
+include = ["pka_predictor*"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["pka_predictor"]
+ignore_missing_imports = true

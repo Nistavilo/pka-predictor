@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 
 import numpy as np
 from rdkit import Chem
 from rdkit.Chem import Descriptors
-
 
 _descriptor_names = [name for name, _ in Descriptors.descList]
 _DESCRIPTOR_CLIP_LIMIT = 1e12
@@ -26,7 +25,7 @@ def descriptor_names() -> list[str]:
     return list(_descriptor_names)
 
 
-def smiles_to_molecule(smiles: object) -> "Chem.Mol":
+def smiles_to_molecule(smiles: object) -> Chem.Mol:
     if not isinstance(smiles, str) or not smiles.strip():
         raise ValueError("SMILES must be a non-empty string")
 

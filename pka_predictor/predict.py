@@ -22,7 +22,7 @@ def predict_smiles(model_path: str | Path, smiles_values: list[str]) -> list[flo
     for row_index, error in enumerate(extracted.errors):
         if error is not None:
             raise ValueError(f"Invalid SMILES at input index {row_index}: {error}")
-    return model.predict(extracted.matrix).tolist()
+    return [float(value) for value in model.predict(extracted.matrix)]
 
 
 def predict_csv(
@@ -43,7 +43,7 @@ def predict_csv(
         model = PkaModel.load(model_path)
         predictions[valid_rows] = model.predict(extracted.matrix[valid_rows])
 
-    for row_index, error in zip(frame.index, extracted.errors):
+    for row_index, error in zip(frame.index, extracted.errors, strict=True):
         if error is not None:
             logger.warning("Skipping prediction row %s: %s", row_index, error)
 
@@ -90,12 +90,12 @@ def main() -> None:
                 json.dumps(
                     [
                         {"smiles": smiles, "pka": pka}
-                        for smiles, pka in zip(args.smiles, predictions)
+                        for smiles, pka in zip(args.smiles, predictions, strict=True)
                     ]
                 )
             )
         else:
-            for smiles, pka in zip(args.smiles, predictions):
+            for smiles, pka in zip(args.smiles, predictions, strict=True):
                 print(f"{smiles}\t{pka:.4f}")
     else:
         raise SystemExit("Provide at least one SMILES argument or --input CSV")

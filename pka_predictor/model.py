@@ -17,6 +17,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
 
+from .config import DEFAULT_MODEL_CONFIG, ModelConfig
 from .features import descriptor_names
 
 logger = logging.getLogger(__name__)
@@ -25,19 +26,26 @@ logger = logging.getLogger(__name__)
 class PkaModel:
     def __init__(
         self,
-        n_estimators: int = 400,
-        random_state: int = 42,
-        max_features: str | float | None = "sqrt",
+        n_estimators: int = DEFAULT_MODEL_CONFIG.n_estimators,
+        random_state: int = DEFAULT_MODEL_CONFIG.random_state,
+        max_features: str | float | None = DEFAULT_MODEL_CONFIG.max_features,
+        *,
+        config: ModelConfig | None = None,
     ) -> None:
+        config = config or ModelConfig(
+            n_estimators=n_estimators,
+            random_state=random_state,
+            max_features=max_features,
+        )
         self.pipeline = Pipeline(
             steps=[
                 ("imputer", SimpleImputer(strategy="median")),
                 (
                     "estimator",
                     ExtraTreesRegressor(
-                        n_estimators=n_estimators,
-                        random_state=random_state,
-                        max_features=max_features,
+                        n_estimators=config.n_estimators,
+                        random_state=config.random_state,
+                        max_features=config.max_features,
                         n_jobs=-1,
                     ),
                 ),
@@ -53,7 +61,7 @@ class PkaModel:
         x: np.ndarray,
         y: np.ndarray,
         feature_names: list[str] | None = None,
-    ) -> "PkaModel":
+    ) -> PkaModel:
         x = np.asarray(x, dtype=np.float64)
         if x.ndim != 2 or x.shape[0] == 0:
             raise ValueError("Training features must be a non-empty 2D matrix")
@@ -86,10 +94,13 @@ class PkaModel:
             raise ValueError("Prediction features must be a 2D matrix")
         if x.shape[1] != len(self.descriptor_names):
             raise ValueError(
-                f"Expected {len(self.descriptor_names)} input features, got {x.shape[1]}"
+                f"Expected {len(self.descriptor_names)} input features, "
+                f"got {x.shape[1]}"
             )
         safe_x = np.where(np.isfinite(x), x, np.nan)
-        return self.pipeline.predict(safe_x[:, self.kept_indices])
+        return np.asarray(
+            self.pipeline.predict(safe_x[:, self.kept_indices]), dtype=np.float64
+        )
 
     def evaluate(self, x: np.ndarray, y: np.ndarray) -> dict[str, float]:
         predictions = self.predict(x)
@@ -122,7 +133,7 @@ class PkaModel:
         )
 
     @classmethod
-    def load(cls, path: str | Path) -> "PkaModel":
+    def load(cls, path: str | Path) -> PkaModel:
         payload: dict[str, Any] = joblib.load(Path(path))
         if not isinstance(payload, dict) or "model" not in payload:
             raise ValueError("Unrecognized pKa model file")
@@ -152,7 +163,9 @@ class PkaModel:
             if 0 <= i < len(model.descriptor_names)
         ]
         if model.feature_names != expected_features:
-            raise ValueError("Model feature names and retained feature indices do not match")
+            raise ValueError(
+                "Model feature names and retained feature indices do not match"
+            )
 
         saved_versions = {
             "rdkit_version": rdkit.__version__,
@@ -162,7 +175,8 @@ class PkaModel:
             saved_version = model.metadata.get(package)
             if saved_version is None:
                 warnings.warn(
-                    f"Model does not record {package}; compatibility cannot be verified.",
+                    f"Model does not record {package}; "
+                    "compatibility cannot be verified.",
                     RuntimeWarning,
                     stacklevel=2,
                 )
@@ -174,7 +188,9 @@ class PkaModel:
                     stacklevel=2,
                 )
 
-        if not model.kept_indices or len(model.kept_indices) != len(model.feature_names):
+        if not model.kept_indices or len(model.kept_indices) != len(
+            model.feature_names
+        ):
             raise ValueError("Model has invalid retained feature metadata")
         logger.debug("Loaded pKa model from %s", path)
         return model
